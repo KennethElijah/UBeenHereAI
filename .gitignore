@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# original hero frames (large; the site uses public/frames-webp)
+/source-assets/
