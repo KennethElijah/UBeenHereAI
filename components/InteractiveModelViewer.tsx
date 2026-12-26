@@ -23,7 +23,7 @@ export interface InteractiveModelViewerProps {
   modelUrl: string;
   /** Accessible aria-label for the interactive 3D hardware */
   label: string;
-  /** Rotate 180 deg around Z for ceiling-mounted upside-down Dome CCTVs */
+  /** Rotate 180 deg around Z for models that hang upside down */
   flipUpsideDown?: boolean;
   /** Starting horizontal yaw angle in radians */
   initialYaw?: number;
@@ -170,11 +170,9 @@ export default function InteractiveModelViewer({
         clone.scale.setScalar(scale);
         clone.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
 
-        orientationGroup.add(clone);
-        modelInstance = clone;
-
-        // Measure true maximum vertex distance from pivot origin so 360-degree rotation never clips
-        orientationGroup.updateMatrixWorld(true);
+        // Measure true maximum vertex distance from pivot origin so 360-degree rotation never clips.
+        // Done before joining the scene, so the idle motion can't change the result.
+        clone.updateMatrixWorld(true);
         let maxR = 0;
         const v = new THREE.Vector3();
         clone.traverse((obj) => {
@@ -188,6 +186,8 @@ export default function InteractiveModelViewer({
             }
           }
         });
+        orientationGroup.add(clone);
+        modelInstance = clone;
         boundingRadius = (maxR > 0 ? maxR : 0.96) + 0.04;
         fitCameraToSphere();
         renderer.domElement.style.opacity = "1";
@@ -464,7 +464,8 @@ export default function InteractiveModelViewer({
       className={`group relative select-none ${className} ${
         status === "dragging" ? "cursor-grabbing" : onClick ? "cursor-pointer" : "cursor-grab"
       }`}
-      style={{ touchAction: "none" }}
+      // Vertical swipes scroll the page; sideways swipes turn the model
+      style={{ touchAction: "pan-y" }}
     >
       {hoverHint && status !== "dragging" && (
         <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 z-10 opacity-0 group-hover:opacity-100 transition-opacity duration-200 px-3 py-1 rounded-full bg-zinc-950/85 border border-white/15 backdrop-blur-md font-mono text-[11px] tracking-wider text-zinc-300 whitespace-nowrap">

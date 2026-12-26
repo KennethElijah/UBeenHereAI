@@ -6,7 +6,7 @@ import type { QuatTuple, SourceRect, SyncedQuat } from "./InteractiveModelViewer
 import { LAPTOP_URL, SHELL_URL, TEARDOWN_URL, WEBCAM_URL } from "./modelUrls";
 
 // three.js and the models are only fetched once the visitor is close to this section
-const DomeCctvViewer = dynamic(() => import("./DomeCctvViewer"), { ssr: false });
+const CctvViewer = dynamic(() => import("./CctvViewer"), { ssr: false });
 const InteractiveModelViewer = dynamic(() => import("./InteractiveModelViewer"), { ssr: false });
 const importTeardown = () => import("./LaptopTeardownModal");
 const LaptopTeardownModal = dynamic(importTeardown, { ssr: false });
@@ -80,51 +80,52 @@ export default function ResearchDevicesSection() {
           Setup for the Research Locale
         </h2>
 
-        {/* Top row: 2 upside-down Ceiling Dome CCTVs placed near the left and right edges */}
+        {/* Each sized wrapper is always present, so the page never changes height while models load */}
+        {/* Top row: 2 wall-mounted pan-tilt CCTV cameras placed near the left and right edges */}
         <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-          {showModels ? (
-            <DomeCctvViewer
-              label="Interactive 3D Ceiling Dome CCTV 1. Drag in any direction for unlimited 360-degree rotation; automatically returns after 2 seconds."
-              initialYaw={-0.35}
-              spinDirection={1}
-              autoReturnDelayMs={2000}
-              fillRatio={0.68}
-              className="w-full max-w-[300px] md:w-[290px] lg:w-[320px] h-[250px] sm:h-[280px] lg:h-[300px]"
-            />
-          ) : (
-            <div aria-hidden="true" className="w-full max-w-[300px] md:w-[290px] lg:w-[320px] h-[250px] sm:h-[280px] lg:h-[300px]" />
-          )}
-          {showModels ? (
-            <DomeCctvViewer
-              label="Interactive 3D Ceiling Dome CCTV 2. Drag in any direction for unlimited 360-degree rotation; automatically returns after 2 seconds."
-              initialYaw={0.65}
-              spinDirection={-1}
-              autoReturnDelayMs={2000}
-              fillRatio={0.68}
-              className="w-full max-w-[300px] md:w-[290px] lg:w-[320px] h-[250px] sm:h-[280px] lg:h-[300px]"
-            />
-          ) : (
-            <div aria-hidden="true" className="w-full max-w-[300px] md:w-[290px] lg:w-[320px] h-[250px] sm:h-[280px] lg:h-[300px]" />
-          )}
+          <div className="w-full max-w-[300px] md:w-[290px] lg:w-[320px] h-[250px] sm:h-[280px] lg:h-[300px]">
+            {showModels && (
+              <CctvViewer
+                label="Interactive 3D Pan-Tilt CCTV Camera 1. Drag in any direction for unlimited 360-degree rotation; automatically returns after 2 seconds."
+                initialYaw={-0.35}
+                spinDirection={1}
+                autoReturnDelayMs={2000}
+                fillRatio={0.95}
+                className="h-full w-full"
+              />
+            )}
+          </div>
+          <div className="w-full max-w-[300px] md:w-[290px] lg:w-[320px] h-[250px] sm:h-[280px] lg:h-[300px]">
+            {showModels && (
+              <CctvViewer
+                label="Interactive 3D Pan-Tilt CCTV Camera 2. Drag in any direction for unlimited 360-degree rotation; automatically returns after 2 seconds."
+                initialYaw={0.65}
+                spinDirection={-1}
+                autoReturnDelayMs={2000}
+                fillRatio={0.95}
+                className="h-full w-full"
+              />
+            )}
+          </div>
         </div>
 
         {/* Middle row: Upright EMEET 4K AF Webcam tucked higher in the lower-center below the two CCTVs */}
         <div className="mt-0 md:-mt-36 lg:-mt-48 flex justify-center pointer-events-none">
-          {showModels ? (
-            <InteractiveModelViewer
-              modelUrl={WEBCAM_URL}
-              label="Interactive 3D EMEET 4K AF Webcam. Drag in any direction for unlimited 360-degree rotation; automatically returns after 2 seconds."
-              flipUpsideDown={false}
-              initialYaw={-0.30}
-              defaultPitch={0.14}
-              spinDirection={1}
-              autoReturnDelayMs={2000}
-              fillRatio={0.72}
-              className="pointer-events-auto w-full max-w-[340px] h-[220px] sm:h-[250px] lg:h-[260px]"
-            />
-          ) : (
-            <div aria-hidden="true" className="pointer-events-auto w-full max-w-[340px] h-[220px] sm:h-[250px] lg:h-[260px]" />
-          )}
+          <div className="pointer-events-auto w-full max-w-[340px] h-[220px] sm:h-[250px] lg:h-[260px]">
+            {showModels && (
+              <InteractiveModelViewer
+                modelUrl={WEBCAM_URL}
+                label="Interactive 3D EMEET 4K AF Webcam. Drag in any direction for unlimited 360-degree rotation; automatically returns after 2 seconds."
+                flipUpsideDown={false}
+                initialYaw={-0.30}
+                defaultPitch={0.14}
+                spinDirection={1}
+                autoReturnDelayMs={2000}
+                fillRatio={0.72}
+                className="h-full w-full"
+              />
+            )}
+          </div>
         </div>
 
         {/* Bottom row: Clickable Acer Aspire 7 AMD Laptop (click to disassemble motherboard & 16GB RAM) */}
@@ -134,25 +135,25 @@ export default function ResearchDevicesSection() {
             teardownReady ? "opacity-0" : "opacity-100"
           }`}
         >
-          {showModels ? (
-            <InteractiveModelViewer
-              modelUrl={LAPTOP_URL}
-              label="Interactive 3D Acer Aspire 7 Laptop. Drag to rotate 360 degrees or click to disassemble internal motherboard and components."
-              flipUpsideDown={false}
-              initialYaw={0.42}
-              defaultPitch={0.22}
-              spinDirection={-1}
-              autoReturnDelayMs={2000}
-              fillRatio={0.88}
-              paused={teardownOpen}
-              syncedQuat={syncedLaptopQuat}
-              onClick={handleOpenTeardown}
-              hoverHint="Click to disassemble"
-              className="pointer-events-auto w-full max-w-[920px] h-[440px] sm:h-[520px] lg:h-[600px]"
-            />
-          ) : (
-            <div aria-hidden="true" className="pointer-events-auto w-full max-w-[920px] h-[440px] sm:h-[520px] lg:h-[600px]" />
-          )}
+          <div className="pointer-events-auto w-full max-w-[920px] h-[440px] sm:h-[520px] lg:h-[600px]">
+            {showModels && (
+              <InteractiveModelViewer
+                modelUrl={LAPTOP_URL}
+                label="Interactive 3D Acer Aspire 7 Laptop. Drag to rotate 360 degrees or click to disassemble internal motherboard and components."
+                flipUpsideDown={false}
+                initialYaw={0.42}
+                defaultPitch={0.22}
+                spinDirection={-1}
+                autoReturnDelayMs={2000}
+                fillRatio={0.88}
+                paused={teardownOpen}
+                syncedQuat={syncedLaptopQuat}
+                onClick={handleOpenTeardown}
+                hoverHint="Click to disassemble"
+                className="h-full w-full"
+              />
+            )}
+          </div>
         </div>
       </div>
 

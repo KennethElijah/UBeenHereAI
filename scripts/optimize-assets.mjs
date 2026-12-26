@@ -17,7 +17,6 @@ const MODELS = [
   "acer-aspire7.glb",
   "acer-aspire7-shell.glb",
   "acer-aspire7-teardown.glb",
-  "dome-cctv-textured.glb",
   "webcam.glb",
 ];
 

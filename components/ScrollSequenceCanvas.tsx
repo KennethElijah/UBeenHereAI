@@ -4,6 +4,8 @@ import React, { useEffect, useRef, useState } from "react";
 
 interface ScrollSequenceCanvasProps {
   containerRef: React.RefObject<HTMLElement | null>;
+  /** Called when the opening animation finishes, and again if it is rewound */
+  onDoneChange?: (done: boolean) => void;
 }
 
 const TOTAL_FRAMES = 240;
@@ -17,7 +19,7 @@ const getFramePath = (index: number): string => {
 const getFrameStep = (): number =>
   window.matchMedia("(max-width: 767px)").matches ? 2 : 1;
 
-export default function ScrollSequenceCanvas({ containerRef }: ScrollSequenceCanvasProps) {
+export default function ScrollSequenceCanvas({ containerRef, onDoneChange }: ScrollSequenceCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const framesRef = useRef<(HTMLImageElement | null)[]>(new Array(TOTAL_FRAMES).fill(null));
   const loadedSetRef = useRef<Set<number>>(new Set());
@@ -25,7 +27,12 @@ export default function ScrollSequenceCanvas({ containerRef }: ScrollSequenceCan
   const currentFrameRef = useRef<number>(0);
   const isDoneRef = useRef<boolean>(false);
   const lastDrawnImageRef = useRef<HTMLImageElement | null>(null);
+  const onDoneChangeRef = useRef(onDoneChange);
   const [firstFrameLoaded, setFirstFrameLoaded] = useState(false);
+
+  useEffect(() => {
+    onDoneChangeRef.current = onDoneChange;
+  }, [onDoneChange]);
 
   // 1. Progressive Image Preloading Pipeline
   useEffect(() => {
@@ -53,6 +60,14 @@ export default function ScrollSequenceCanvas({ containerRef }: ScrollSequenceCan
         };
       });
     };
+
+    // Reduced motion shows only the final frame
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      void loadSingleFrame(TOTAL_FRAMES - 1);
+      return () => {
+        isCancelled = true;
+      };
+    }
 
     // Priority 1: Load Frame 0 immediately
     loadSingleFrame(0).then(() => {
@@ -168,14 +183,23 @@ export default function ScrollSequenceCanvas({ containerRef }: ScrollSequenceCan
       isDoneRef.current = true;
       unlockScroll();
       requestAnimationFrame(() => {
-        targetEl.scrollIntoView({ behavior: "smooth" });
+        targetEl.scrollIntoView({ behavior: isReducedMotion ? "auto" : "smooth" });
       });
       return true;
     };
 
-    if (!unlockForAnchorHash()) {
+    if (isReducedMotion) {
+      // No animation to play, so never hold the page
+      targetFrameRef.current = TOTAL_FRAMES - 1;
+      currentFrameRef.current = TOTAL_FRAMES - 1;
+      isDoneRef.current = true;
+      unlockForAnchorHash();
+    } else if (!unlockForAnchorHash()) {
       lockScroll();
     }
+
+    // Scrolling up from the very top plays the animation backwards
+    const canRewind = () => !isReducedMotion && isDoneRef.current && window.scrollY <= 0;
 
     const handleHashChange = () => {
       unlockForAnchorHash();
@@ -190,7 +214,7 @@ export default function ScrollSequenceCanvas({ containerRef }: ScrollSequenceCan
       isDoneRef.current = true;
       unlockScroll();
       requestAnimationFrame(() => {
-        targetEl.scrollIntoView({ behavior: "smooth" });
+        targetEl.scrollIntoView({ behavior: isReducedMotion ? "auto" : "smooth" });
       });
     };
     window.addEventListener("hashchange", handleHashChange);
@@ -246,7 +270,7 @@ export default function ScrollSequenceCanvas({ containerRef }: ScrollSequenceCan
       }
 
       // If animation IS done, but user scrolls UP at the very top of the page, re-lock and reverse
-      if (isDoneRef.current && window.scrollY <= 0 && e.deltaY < 0) {
+      if (canRewind() && e.deltaY < 0) {
         e.preventDefault();
         isDoneRef.current = false;
         lockScroll();
@@ -285,7 +309,7 @@ export default function ScrollSequenceCanvas({ containerRef }: ScrollSequenceCan
         return;
       }
 
-      if (isDoneRef.current && window.scrollY <= 0 && deltaY < 0) {
+      if (canRewind() && deltaY < 0) {
         if (e.cancelable) e.preventDefault();
         isDoneRef.current = false;
         lockScroll();
@@ -303,6 +327,8 @@ export default function ScrollSequenceCanvas({ containerRef }: ScrollSequenceCan
 
     // Keyboard navigation with lock
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Space must still press a focused button or link
+      if (e.code === "Space" && e.target instanceof Element && e.target.closest("a, button")) return;
       if (!isDoneRef.current) {
         if (["ArrowDown", "PageDown", "Space"].includes(e.code)) {
           e.preventDefault();
@@ -311,7 +337,7 @@ export default function ScrollSequenceCanvas({ containerRef }: ScrollSequenceCan
           e.preventDefault();
           targetFrameRef.current = Math.max(0, targetFrameRef.current - 14);
         }
-      } else if (isDoneRef.current && window.scrollY <= 0 && ["ArrowUp", "PageUp"].includes(e.code)) {
+      } else if (canRewind() && ["ArrowUp", "PageUp"].includes(e.code)) {
         e.preventDefault();
         isDoneRef.current = false;
         lockScroll();
@@ -324,6 +350,7 @@ export default function ScrollSequenceCanvas({ containerRef }: ScrollSequenceCan
     // Continuous Animation Loop with Lerp & Lock State Management
     let lastRenderedIndex = -1;
     let halfwayAnnounced = false;
+    let reportedDone = false;
 
     const loop = () => {
       if (!isRunning) return;
@@ -358,6 +385,11 @@ export default function ScrollSequenceCanvas({ containerRef }: ScrollSequenceCan
         0,
         Math.min(TOTAL_FRAMES - 1, Math.round(currentFrameRef.current))
       );
+
+      if (isDoneRef.current !== reportedDone) {
+        reportedDone = isDoneRef.current;
+        onDoneChangeRef.current?.(reportedDone);
+      }
 
       // Lets the 3D section below start loading before it scrolls into view
       if (!halfwayAnnounced && frameIndex >= TOTAL_FRAMES / 2) {

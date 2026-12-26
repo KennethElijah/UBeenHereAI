@@ -1,18 +1,25 @@
 "use client";
 
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
 import NavbarCapsule from "./NavbarCapsule";
 import ScrollSequenceCanvas from "./ScrollSequenceCanvas";
 
 export default function HeroSection() {
   const containerRef = useRef<HTMLDivElement>(null);
+  const [introDone, setIntroDone] = useState(false);
+
+  const goToSetup = () => {
+    window.dispatchEvent(
+      new CustomEvent("ubeenhere:scroll-to", { detail: "#research-locale" })
+    );
+  };
 
   return (
     <div ref={containerRef} className="relative w-full min-h-screen lg:h-screen bg-[#060609] overflow-hidden">
       {/* Full-Screen Pinned Hero Viewport */}
       <section className="relative w-full h-full min-h-screen flex flex-col justify-between overflow-hidden bg-[#060609] text-white">
         {/* Full-Screen Canvas with Active Scroll Locking until 240-frame animation is done */}
-        <ScrollSequenceCanvas containerRef={containerRef} />
+        <ScrollSequenceCanvas containerRef={containerRef} onDoneChange={setIntroDone} />
 
         {/* Background Radial Glow Accents (Subtle purple/violet, nothing loud) */}
         <div
@@ -51,6 +58,15 @@ export default function HeroSection() {
             <h1 className="text-3xl sm:text-5xl md:text-6xl lg:text-[3.5rem] xl:text-[4rem] font-bold tracking-tight text-white leading-[1.08] max-w-xl">
               Attendance, taken the moment they walk in.
             </h1>
+
+            <button
+              type="button"
+              onClick={goToSetup}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/20 bg-zinc-950/70 px-5 text-sm font-medium text-white backdrop-blur-md transition-colors hover:border-white/40 hover:bg-zinc-900/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-400 cursor-pointer"
+            >
+              {introDone ? "See the setup" : "Skip intro"}
+              <span aria-hidden="true">↓</span>
+            </button>
           </div>
         </div>
 

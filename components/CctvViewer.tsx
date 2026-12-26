@@ -2,9 +2,9 @@
 
 import React from "react";
 import InteractiveModelViewer from "./InteractiveModelViewer";
-import { DOME_URL } from "./modelUrls";
+import { CCTV_URL } from "./modelUrls";
 
-export interface DomeCctvViewerProps {
+export interface CctvViewerProps {
   label: string;
   initialYaw?: number;
   defaultPitch?: number;
@@ -15,19 +15,19 @@ export interface DomeCctvViewerProps {
   className?: string;
 }
 
-export default function DomeCctvViewer({
+export default function CctvViewer({
   label,
   initialYaw = -0.32,
-  defaultPitch = -0.22,
+  defaultPitch = -0.08,
   spinSpeed = 0.28,
   spinDirection = 1,
   autoReturnDelayMs = 2000,
-  fillRatio = 0.68,
+  fillRatio = 0.95,
   className,
-}: DomeCctvViewerProps) {
+}: CctvViewerProps) {
   return (
     <InteractiveModelViewer
-      modelUrl={DOME_URL}
+      modelUrl={CCTV_URL}
       label={label}
       flipUpsideDown={false}
       initialYaw={initialYaw}
@@ -41,4 +41,4 @@ export default function DomeCctvViewer({
   );
 }
 
-export { DomeCctvViewer };
+export { CctvViewer };
