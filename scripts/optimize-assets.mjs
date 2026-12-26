@@ -11,7 +11,7 @@ import sharp from "sharp";
 
 const FRAMES_IN = "source-assets/frames";
 const FRAMES_OUT = "public/frames-webp";
-const MODELS_IN = "public/models/3d_models";
+const MODELS_IN = "source-assets/3d_models";
 const MODELS_OUT = "public/models/web";
 const MODELS = [
   "acer-aspire7.glb",

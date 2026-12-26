@@ -40,5 +40,5 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# original hero frames (large; the site uses public/frames-webp)
+# original frames and 3D models (large; the site uses public/frames-webp and public/models/web)
 /source-assets/
