@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { BASE_PATH } from "./basePath";
 
 interface ScrollSequenceCanvasProps {
   containerRef: React.RefObject<HTMLElement | null>;
@@ -12,7 +13,7 @@ const TOTAL_FRAMES = 240;
 
 const getFramePath = (index: number): string => {
   const frameNumber = String(index + 1).padStart(5, "0");
-  return `/frames-webp/${frameNumber}.webp`;
+  return `${BASE_PATH}/frames-webp/${frameNumber}.webp`;
 };
 
 /** Small screens load every other frame: half the download, with no visible difference. */

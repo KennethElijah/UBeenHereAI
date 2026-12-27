@@ -6,34 +6,14 @@ import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js"
 
 const modelCache = new Map<string, Promise<GLTF>>();
 
-/**
- * The laptop's flat panels were exported with normals tilted by their bevels,
- * which shows as a diagonal crease. Recomputing weights each normal by face area,
- * so the large flat faces win and stay flat.
- */
-function repairPanelNormals(root: THREE.Object3D) {
-  root.traverse((child) => {
-    if (!(child instanceof THREE.Mesh)) return;
-    if (/BaseChassis|AluminumLid|ScreenBezel/.test(child.name)) {
-      child.geometry.computeVertexNormals();
-    }
-  });
-}
-
 /** Loads a GLB once per URL; a failed load can be retried. */
 export function loadModel(url: string): Promise<GLTF> {
   let promise = modelCache.get(url);
   if (!promise) {
-    promise = new GLTFLoader().loadAsync(url).then(
-      (gltf) => {
-        repairPanelNormals(gltf.scene);
-        return gltf;
-      },
-      (err) => {
-        modelCache.delete(url);
-        throw err;
-      }
-    );
+    promise = new GLTFLoader().loadAsync(url).catch((err) => {
+      modelCache.delete(url);
+      throw err;
+    });
     modelCache.set(url, promise);
   }
   return promise;
@@ -173,7 +153,7 @@ function tuneMaterial(source: THREE.Material): THREE.Material {
     // Seen at a grazing angle, so even a faint sheen turns the charcoal pale
     mat.roughness = name.includes("CharcoalAluminumLid") ? 0.55 : 0.68;
     mat.metalness = 0;
-    mat.envMapIntensity = 0.8;
+    mat.envMapIntensity = 0.5;
   } else if (/^Dome_|^CCTV_/.test(name) && mat.map) {
     // The camera's textures were baked without a finish; give it satin metal
     mat.metalness = 0.45;

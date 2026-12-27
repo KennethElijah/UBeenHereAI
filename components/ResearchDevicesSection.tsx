@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { QuatTuple, SourceRect, SyncedQuat } from "./InteractiveModelViewer";
-import { LAPTOP_URL, SHELL_URL, TEARDOWN_URL, WEBCAM_URL } from "./modelUrls";
+import { LAPTOP_URL, TEARDOWN_URL, WEBCAM_URL } from "./modelUrls";
 
 // three.js and the models are only fetched once the visitor is close to this section
 const CctvViewer = dynamic(() => import("./CctvViewer"), { ssr: false });
@@ -14,10 +14,8 @@ const LaptopTeardownModal = dynamic(importTeardown, { ssr: false });
 /** Starts the teardown download when the visitor shows interest in the laptop. */
 function preloadTeardown() {
   void importTeardown();
-  void import("./studio3d").then(({ loadModel }) =>
-    // A failure here is retried, and handled, when the teardown is opened
-    Promise.allSettled([loadModel(TEARDOWN_URL), loadModel(SHELL_URL)])
-  );
+  // A failure here is retried, and handled, when the teardown is opened
+  void import("./studio3d").then(({ loadModel }) => loadModel(TEARDOWN_URL).catch(() => {}));
 }
 
 export default function ResearchDevicesSection() {
@@ -121,7 +119,7 @@ export default function ResearchDevicesSection() {
                 defaultPitch={0.14}
                 spinDirection={1}
                 autoReturnDelayMs={2000}
-                fillRatio={0.72}
+                fillRatio={0.95}
                 className="h-full w-full"
               />
             )}

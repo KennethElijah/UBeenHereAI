@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import NavbarCapsule from "./NavbarCapsule";
 import ScrollSequenceCanvas from "./ScrollSequenceCanvas";
 
 export default function HeroSection() {
@@ -13,6 +12,9 @@ export default function HeroSection() {
       new CustomEvent("ubeenhere:scroll-to", { detail: "#research-locale" })
     );
   };
+
+  // The captions stay hidden until the opening animation ends, and hide again if it is rewound
+  const captionMotion = "transition-[opacity,translate] ease-out motion-reduce:transition-none";
 
   return (
     <div ref={containerRef} className="relative w-full min-h-screen lg:h-screen bg-[#060609] overflow-hidden">
@@ -35,27 +37,15 @@ export default function HeroSection() {
           aria-hidden="true"
         />
 
-        {/* TOP HEADER: Pill Capsule (matches reference image's top-left placement) */}
-        <div className="relative z-50 pointer-events-auto">
-          <NavbarCapsule />
-        </div>
-
         {/* MIDDLE SECTION: Editorial Left-Aligned Content */}
         <div className="relative z-20 w-full max-w-[1440px] mx-auto px-6 sm:px-10 lg:px-16 py-8 sm:py-12 lg:py-0 flex-1 flex flex-col justify-center pointer-events-none">
           <div className="flex flex-col items-start gap-5 sm:gap-6 max-w-2xl pointer-events-auto">
-            {/* Badge (replacing 'Available for Work' badge) */}
-            <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.09] border border-white/10 backdrop-blur-md transition-colors">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-gradient-to-tr from-orange-500 to-amber-400 shadow-[0_0_8px_rgba(249,115,22,0.8)]" />
-              </span>
-              <span className="text-[11px] sm:text-xs font-semibold tracking-wider uppercase text-zinc-300 font-mono">
-                AI FACIAL RECOGNITION ATTENDANCE
-              </span>
-            </div>
-
             {/* Headline */}
-            <h1 className="text-3xl sm:text-5xl md:text-6xl lg:text-[3.5rem] xl:text-[4rem] font-bold tracking-tight text-white leading-[1.08] max-w-xl">
+            <h1
+              className={`text-3xl sm:text-5xl md:text-6xl lg:text-[3.5rem] xl:text-[4rem] font-bold tracking-tight text-white leading-[1.08] max-w-xl ${captionMotion} ${
+                introDone ? "opacity-100 translate-y-0 duration-700" : "opacity-0 translate-y-8 duration-200"
+              }`}
+            >
               Attendance, taken the moment they walk in.
             </h1>
 
@@ -74,7 +64,9 @@ export default function HeroSection() {
         {/* Replaces Dominic in the exact same placement, weight, and editorial presence */}
         <div className="relative lg:absolute lg:bottom-0 lg:left-0 lg:right-0 w-full overflow-hidden select-none pointer-events-none z-10 pt-4 pb-2 sm:pb-3 lg:pb-0 flex justify-center items-end">
           <h2
-            className="font-black uppercase tracking-tighter text-white text-center leading-[0.82] whitespace-nowrap opacity-[0.96]"
+            className={`font-black uppercase tracking-tighter text-white text-center leading-[0.82] whitespace-nowrap ${captionMotion} ${
+              introDone ? "opacity-[0.96] translate-y-0 duration-1000 delay-200" : "opacity-0 translate-y-full duration-200"
+            }`}
             style={{
               fontSize: "clamp(2.5rem, 13.5vw, 15.2rem)",
               letterSpacing: "-0.04em",

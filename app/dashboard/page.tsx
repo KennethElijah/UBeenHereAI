@@ -93,7 +93,7 @@ export default function DashboardPage() {
   return (
     <div className="min-h-screen bg-[#060609] text-white flex flex-col">
       {/* Top Navigation */}
-      <header className="border-b border-white/10 bg-zinc-950/80 backdrop-blur-xl px-6 sm:px-12 py-4 flex items-center justify-between">
+      <header className="sm:sticky sm:top-0 z-40 border-b border-white/10 bg-zinc-950/80 backdrop-blur-xl pl-6 pr-6 pt-[72px] pb-4 sm:min-h-24 sm:pl-[180px] sm:pr-12 sm:pt-4 flex items-center justify-between">
         <div className="flex items-center gap-4">
           <Link
             href="/"

@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { loadModel, prepareModel, setupStudio } from "./studio3d";
-import { SHELL_URL, TEARDOWN_URL } from "./modelUrls";
+import { LAPTOP_URL, TEARDOWN_URL } from "./modelUrls";
 import type { QuatTuple, SourceRect } from "./InteractiveModelViewer";
 
 interface PartChoreography {
@@ -19,6 +19,7 @@ type AnimPhase = "disassembling" | "exploded" | "reassembling" | "assembled" | "
 const PART_CHOREOGRAPHY: Record<string, PartChoreography> = {
   Part_BottomPanel: { start: 0.26, end: 0.42, liftZ: 1.55, ejectPitch: -0.22 },
   Part_CoolingSystem: { start: 0.43, end: 0.73, liftZ: 1.05, ejectPitch: 0.18 },
+  Part_Speakers: { start: 0.44, end: 0.75, liftZ: 0.85, ejectPitch: -0.12 },
   Part_Battery: { start: 0.45, end: 0.76, liftZ: 0.85, ejectPitch: -0.14 },
   Part_RAM_Stick1: { start: 0.47, end: 0.79, liftZ: 0.95, ejectPitch: 0.44 },
   Part_RAM_Stick2: { start: 0.50, end: 0.81, liftZ: 0.95, ejectPitch: 0.44 },
@@ -150,12 +151,23 @@ const TEARDOWN_PARTS: PartMetadata[] = [
     id: "Part_Battery",
     name: "48 Wh 3-Cell Li-Ion Battery",
     category: "POWER",
-    spec: "48 Wh • 3-Cell Lithium-Ion Pack + Stereo Speakers",
+    spec: "48 Wh • 3-Cell Lithium-Ion Pack",
     description:
       "Powers portable testing sessions and acts as built-in backup power during short classroom power drops.",
     slot: [3, 1],
     explodedScale: 0.48,
     spinDirection: 1,
+  },
+  {
+    id: "Part_Speakers",
+    name: "Stereo Speakers",
+    category: "AUDIO",
+    spec: "2 Down-Firing Drivers • Rubber-Isolated Mounts",
+    description:
+      "Left and right speaker boxes, mounted either side of the battery and firing through the slots in the bottom cover.",
+    slot: [4, 1],
+    explodedScale: 0.80,
+    spinDirection: -1,
   },
   {
     id: "Part_BottomPanel",
@@ -176,8 +188,10 @@ const AXIS_Y = new THREE.Vector3(0, 1, 0);
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
 
 const LID_OPEN_RX = -0.31416; // 108 deg open
-const LID_CLOSED_RX = Math.PI / 2 - 0.015; // Folded closed flush against palmrest
+const LID_CLOSED_RX = Math.PI / 2 - 0.002; // Folded closed flush against palmrest
 const OPEN_BAY_P = 0.42;
+// Height of the open bay above the laptop's feet, in metres (scripts/lib/laptop-layout.mjs)
+const BAY_CEILING = 0.015;
 
 function buildIdleQuat(pitch: number, yaw: number, out: THREE.Quaternion): THREE.Quaternion {
   const qTilt = new THREE.Quaternion().setFromAxisAngle(AXIS_X, pitch);
@@ -347,6 +361,11 @@ export default function LaptopTeardownModal({
 
     const studio = setupStudio(renderer, scene, { radius: 4.4, shadowMapSize: 2048 });
 
+    // The open bay faces the camera, away from the studio's overhead lights
+    const bayLight = new THREE.DirectionalLight(0xffffff, 0);
+    bayLight.position.set(-1.5, 2, 6);
+    scene.add(bayLight);
+
     const stageGroup = new THREE.Group();
     scene.add(stageGroup);
 
@@ -401,7 +420,7 @@ export default function LaptopTeardownModal({
     let stageReturnTimer: ReturnType<typeof setTimeout> | null = null;
 
     const scaleFactor = 8.2;
-    const shellSeatedPos = new THREE.Vector3(0, 0.0124 * scaleFactor, 0);
+    const shellSeatedPos = new THREE.Vector3(0, BAY_CEILING * scaleFactor, 0);
     const panelSeatedQuat = new THREE.Quaternion().setFromAxisAngle(AXIS_Z, Math.PI);
     const panelTiltQuat = new THREE.Quaternion();
 
@@ -436,6 +455,8 @@ export default function LaptopTeardownModal({
       velYaw: number;
       velPitch: number;
       returnTimer: ReturnType<typeof setTimeout> | null;
+      /** Pieces that sit apart in the laptop but side by side in the grid */
+      pieces: { node: THREE.Object3D; seatedX: number; gatheredX: number }[];
     };
 
     const partStates: PartState[] = [];
@@ -502,14 +523,16 @@ export default function LaptopTeardownModal({
         for (const ps of partStates) {
           if (ps.meta.assembledOnly) continue;
           const [col, row] = ps.meta.slot;
-          const centerOffset = row === 0 ? 2.0 : 1.5;
-          const ex = (col - centerOffset) * colSpacing;
+          const ex = (col - 2.0) * colSpacing;
           const ey = (0.5 - row) * rowSpacing + 0.04;
           ps.explodedPos.set(ex, ey, 0);
         }
       } else {
         const colSpacing = Math.min((halfWidthAtZ * 1.24) / 2.0, 1.32);
-        const rowSpacing = Math.min((halfHeightAtZ * 1.34) / 2.0, 1.22);
+        const gridParts = partStates.filter((ps) => !ps.meta.assembledOnly);
+        const rowSpan = Math.max(Math.ceil(gridParts.length / 3) - 1, 1);
+        // Rows fit between the buttons, which wrap here, and the part details card
+        const rowSpacing = Math.min((halfHeightAtZ * 1.02) / rowSpan, 1.22);
         explodedScaleFactor = Math.min(
           1.0,
           Math.max(
@@ -518,16 +541,14 @@ export default function LaptopTeardownModal({
           )
         );
 
-        let gridIdx = 0;
-        for (const ps of partStates) {
-          if (ps.meta.assembledOnly) continue;
-          const col = gridIdx % 3;
-          const row = Math.floor(gridIdx / 3);
-          const ex = (col - 1.0) * colSpacing;
-          const ey = (1.0 - row) * rowSpacing + 0.02;
+        gridParts.forEach((ps, i) => {
+          const row = Math.floor(i / 3);
+          // A last row that isn't full is centred
+          const inRow = Math.min(gridParts.length - row * 3, 3);
+          const ex = ((i % 3) - (inRow - 1) / 2) * colSpacing;
+          const ey = (rowSpan / 2 - row) * rowSpacing + halfHeightAtZ * 0.04;
           ps.explodedPos.set(ex, ey, 0);
-          gridIdx += 1;
-        }
+        });
       }
     };
 
@@ -541,12 +562,11 @@ export default function LaptopTeardownModal({
       computeLayoutPositions();
     };
 
-    Promise.all([loadModel(TEARDOWN_URL), loadModel(SHELL_URL)]).then(([tdGltf, shGltf]) => {
+    Promise.all([loadModel(TEARDOWN_URL), loadModel(LAPTOP_URL)]).then(([tdGltf, shGltf]) => {
       if (disposed) return;
 
-      // 1. Mount hollowed Acer Aspire 7 laptop shell inside stageGroup
+      // 1. Mount the same Acer Aspire 7 the visitor clicked inside stageGroup
       const shScene = shGltf.scene.clone(true);
-      shellMaterials = prepareModel(shScene);
       shScene.scale.setScalar(scaleFactor);
 
       shellWrapper = new THREE.Group();
@@ -597,8 +617,15 @@ export default function LaptopTeardownModal({
 
       stageGroup.add(shellWrapper);
 
-      // 2. Mount all 10 hardware teardown hierarchies aligned inside hollow bottom bay
+      // 2. Take the bottom cover off the laptop and mount it with the internals, so each
+      // part can move on its own. Every part's position is where it sits in the open bay.
       const tdScene = tdGltf.scene.clone(true);
+      const bottomPanel = shScene.getObjectByName("Part_BottomPanel");
+      if (bottomPanel) {
+        tdScene.add(bottomPanel);
+        bottomPanel.position.y = BAY_CEILING - bottomPanel.position.y;
+      }
+      shellMaterials = prepareModel(shScene);
       prepareModel(tdScene);
 
       for (const meta of TEARDOWN_PARTS) {
@@ -609,8 +636,6 @@ export default function LaptopTeardownModal({
         const assembledPos = found.position.clone().multiplyScalar(scaleFactor);
 
         if (meta.assembledOnly) {
-          // Part_BottomPanel seals outer bottom rim cleanly outside seated components
-          assembledPos.set(0, 0.0096 * scaleFactor, 0);
           found.traverse((obj) => {
             if (obj instanceof THREE.Mesh && obj.material) {
               const ms = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -621,13 +646,14 @@ export default function LaptopTeardownModal({
               }
             }
           });
-        } else {
-          // Seat all 9 internals cleanly inside the 11.4mm hollow bottom bay facing outward (+Y)
-          assembledPos.set(
-            assembledPos.x * 0.90,
-            assembledPos.y * 0.45 + 0.0032 * scaleFactor,
-            assembledPos.z * 0.90
-          );
+        }
+
+        const pieces: PartState["pieces"] = [];
+        if (meta.id === "Part_Speakers") {
+          for (const node of found.children) {
+            const side = Math.sign(node.position.x);
+            pieces.push({ node, seatedX: node.position.x, gatheredX: side * 0.031 });
+          }
         }
 
         found.position.set(0, 0, 0);
@@ -646,7 +672,7 @@ export default function LaptopTeardownModal({
           assembledPos,
           explodedPos: assembledPos.clone(),
           currentPos: assembledPos.clone(),
-          currentScale: meta.assembledOnly ? 1.0 : 0.90,
+          currentScale: 1.0,
           mode: "idle",
           idleYaw: 0.18 * meta.spinDirection,
           currentQuat: (meta.assembledOnly ? panelSeatedQuat : identityQuat).clone(),
@@ -655,6 +681,7 @@ export default function LaptopTeardownModal({
           velYaw: 0,
           velPitch: 0,
           returnTimer: null,
+          pieces,
         };
 
         found.traverse((obj) => {
@@ -1064,6 +1091,11 @@ export default function LaptopTeardownModal({
         }
       }
 
+      bayLight.intensity =
+        2.1 *
+        easeInOutCubic(clamp01((p - 0.1) / 0.18)) *
+        (1 - easeInOutCubic(clamp01((p - 0.56) / 0.3)));
+
       stageGroup.scale.setScalar(stageScale);
       stageGroup.quaternion.copy(stageCurrentQuat);
       // Smoothly glide geometric center from main page slot into full-stage center, then blend to bay origin
@@ -1093,7 +1125,7 @@ export default function LaptopTeardownModal({
         shellWrapper.position.set(0, shellSeatedPos.y, shellSeatedPos.z - shellFadeT * 1.4);
       }
 
-      // 4. Animate Part_BottomPanel & all 9 internal components into/out of bottom cavity bay
+      // 4. Animate Part_BottomPanel & all 10 internal components into/out of bottom cavity bay
       for (const ps of partStates) {
         const choreo = PART_CHOREOGRAPHY[ps.meta.id] ?? {
           start: 0.42,
@@ -1136,7 +1168,7 @@ export default function LaptopTeardownModal({
         ps.currentPos.copy(arcPos);
 
         const targetExplodedScale = ps.meta.explodedScale * explodedScaleFactor;
-        const baseScale = 0.90 + (targetExplodedScale - 0.90) * easeInOutCubic(rawT);
+        const baseScale = 1.0 + (targetExplodedScale - 1.0) * easeInOutCubic(rawT);
         const hoverBoost = rawT >= 0.999 && hoveredState === ps ? 1.12 : 1.0;
         const targetScale = baseScale * hoverBoost;
         ps.currentScale += (targetScale - ps.currentScale) * (1 - Math.exp(-12.0 * dt));
@@ -1174,6 +1206,10 @@ export default function LaptopTeardownModal({
             ps.idleYaw = 0.18 * ps.meta.spinDirection;
             ps.mode = "idle";
           }
+        }
+
+        for (const { node, seatedX, gatheredX } of ps.pieces) {
+          node.position.x = seatedX + (gatheredX - seatedX) * easeInOutCubic(rawT);
         }
 
         ps.wrapper.position.copy(ps.currentPos);
@@ -1249,8 +1285,11 @@ export default function LaptopTeardownModal({
         style={{ opacity: 0 }}
       >
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-8 pt-4 sm:pt-6">
-          <div className="px-3.5 py-1.5 rounded-full bg-white/[0.04] border border-white/[0.08] backdrop-blur-md font-mono text-[10px] sm:text-[11px] uppercase tracking-widest text-zinc-300">
-            Acer Aspire 7 • 16GB RAM
+          {/* Left padding clears the pinned site logo */}
+          <div className="flex min-h-[44px] items-center pl-[114px] sm:min-h-[48px] sm:pl-[136px]">
+            <div className="px-3.5 py-1.5 rounded-full bg-white/[0.04] border border-white/[0.08] backdrop-blur-md font-mono text-[10px] sm:text-[11px] uppercase tracking-widest text-zinc-300">
+              Acer Aspire 7 • 16GB RAM
+            </div>
           </div>
 
           <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2">

@@ -5,10 +5,10 @@
 // Measurements are pixels taken from the six-view reference drawing. The origin
 // is the centre of the lens ball, +Y is up and +Z is the way the camera faces.
 
-import fs from "node:fs/promises";
 import * as THREE from "three";
-import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
-import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import {
+  Part, box, circle, extrude, lathe, roundedRect, softMax, solid, standard, writeGlb,
+} from "./lib/model-kit.mjs";
 
 const OUT = "public/models/web/ptz-cctv.glb";
 
@@ -18,9 +18,6 @@ const FACE_R = 70; // glossy black face, slightly proud of the ball
 const SEAM_Y = 84; // line between the top cap and the lower body
 
 // ---------------------------------------------------------------- materials
-
-const standard = (name, color, roughness, metalness = 0, extra = {}) =>
-  Object.assign(new THREE.MeshStandardMaterial({ name, color, roughness, metalness }), extra);
 
 const M = {
   white: standard("PTZ_WhitePlastic", 0xeceef0, 0.46),
@@ -36,118 +33,11 @@ const M = {
   logo: standard("PTZ_LogoGrey", 0x3f4145, 0.5),
 };
 
-const parts = new Map(Object.keys(M).map((key) => [key, []]));
-
-/** Files a geometry under a material; everything sharing one becomes a single mesh. */
-function add(material, geometry) {
-  let geo = geometry;
-  for (const name of Object.keys(geo.attributes)) {
-    const keep = ["position", "normal"].includes(name) || (name === "color" && material === "lens");
-    if (!keep) geo.deleteAttribute(name);
-  }
-  if (!geo.index) geo = mergeVertices(geo, 1e-3);
-  parts.get(material).push(geo);
-}
+const camera = new Part("PTZ_Camera");
+camera.meshName = (material) => material.name;
+const add = (material, geometry) => camera.add(M[material], geometry);
 
 // ----------------------------------------------------------- geometry helpers
-
-/** Smooths normals across soft edges only, weighted by area so flat faces stay flat. */
-function smoothNormals(geometry, maxAngleDeg = 40) {
-  const geo = geometry.index ? geometry.toNonIndexed() : geometry;
-  const pos = geo.attributes.position;
-  const limit = Math.cos(THREE.MathUtils.degToRad(maxAngleDeg));
-  const faces = [];
-  const around = new Map();
-  const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  const keyOf = (i) =>
-    [pos.getX(i), pos.getY(i), pos.getZ(i)].map((n) => Math.round(n * 200)).join();
-
-  for (let i = 0; i < pos.count; i += 3) {
-    v.forEach((vec, k) => vec.fromBufferAttribute(pos, i + k));
-    const weighted = v[1].clone().sub(v[0]).cross(v[2].clone().sub(v[0]));
-    const face = { weighted, unit: weighted.clone().normalize() };
-    faces.push(face);
-    for (let k = 0; k < 3; k++) {
-      const key = keyOf(i + k);
-      if (!around.has(key)) around.set(key, []);
-      around.get(key).push(face);
-    }
-  }
-  const normals = new Float32Array(pos.count * 3);
-  const sum = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    const own = faces[Math.floor(i / 3)];
-    sum.set(0, 0, 0);
-    for (const face of around.get(keyOf(i))) {
-      if (face.unit.dot(own.unit) >= limit) sum.add(face.weighted);
-    }
-    sum.normalize().toArray(normals, i * 3);
-  }
-  geo.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
-  return geo;
-}
-
-/** Turns corner points [radius, height, fillet] into a rounded outline for a lathe. */
-function roundedProfile(corners, steps = 5) {
-  const out = [];
-  corners.forEach(([x, y, r = 0], i) => {
-    const p = new THREE.Vector2(x, y);
-    if (!r || i === 0 || i === corners.length - 1) {
-      out.push(p);
-      return;
-    }
-    const toPrev = new THREE.Vector2(...corners[i - 1].slice(0, 2)).sub(p).normalize();
-    const toNext = new THREE.Vector2(...corners[i + 1].slice(0, 2)).sub(p).normalize();
-    const start = p.clone().addScaledVector(toPrev, r);
-    const end = p.clone().addScaledVector(toNext, r);
-    out.push(start.clone().addScaledVector(toPrev, 0.4)); // keeps the long faces flat
-    for (let s = 0; s <= steps; s++) {
-      const t = s / steps;
-      out.push(
-        new THREE.Vector2()
-          .addScaledVector(start, (1 - t) ** 2)
-          .addScaledVector(p, 2 * t * (1 - t))
-          .addScaledVector(end, t * t)
-      );
-    }
-    out.push(end.clone().addScaledVector(toNext, 0.4));
-  });
-  return out;
-}
-
-/** Lathe around Y; the outline must run from top to bottom, or inside to outside facing up. */
-const lathe = (corners, segments = 96, steps) =>
-  smoothNormals(
-    new THREE.LatheGeometry(roundedProfile(corners, steps).reverse(), segments),
-    50
-  );
-
-function roundedRect(width, height, radius) {
-  const [w, h, r] = [width / 2, height / 2, radius];
-  const s = new THREE.Shape();
-  s.moveTo(-w + r, -h);
-  s.lineTo(w - r, -h).absarc(w - r, -h + r, r, -Math.PI / 2, 0);
-  s.lineTo(w, h - r).absarc(w - r, h - r, r, 0, Math.PI / 2);
-  s.lineTo(-w + r, h).absarc(-w + r, h - r, r, Math.PI / 2, Math.PI);
-  s.lineTo(-w, -h + r).absarc(-w + r, -h + r, r, Math.PI, Math.PI * 1.5);
-  return s;
-}
-
-/** Extrudes from z = 0 to `depth`, keeping the outline's outer size with bevelled edges. */
-function extrude(shape, depth, bevel = 1, curveSegments = 10, bevelSegments = 3) {
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: depth - bevel * 2,
-    bevelEnabled: bevel > 0,
-    bevelThickness: bevel,
-    bevelSize: bevel,
-    bevelOffset: -bevel,
-    bevelSegments,
-    curveSegments,
-  });
-  return smoothNormals(geo.translate(0, 0, bevel));
-}
-
-const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 
 /** Splits every triangle in four, `times` times, so a flat shape can follow a curve. */
 function subdivide(geometry, times) {
@@ -186,12 +76,6 @@ function wrapShape(shape, radius, lift, { cylinder = false, detail = 2, curveSeg
   return geo;
 }
 
-function circle(x, y, r) {
-  const s = new THREE.Shape();
-  s.absarc(x, y, r, 0, Math.PI * 2);
-  return s;
-}
-
 /** A cross-head screw facing `direction`, sitting at `position`. */
 function screw(position, direction, r) {
   const turn = new THREE.Quaternion().setFromUnitVectors(
@@ -216,12 +100,6 @@ add("white", lathe([
 add("gap", new THREE.CylinderGeometry(76.6, 76.6, 3, 96, 1, true).translate(0, SEAM_Y, 0));
 
 // ------------------------------------------- lower body: a yoke around the ball
-
-/** Rounded maximum: intersects two solids and leaves a soft edge of radius k. */
-const softMax = (a, b, k) => {
-  const h = Math.max(k - Math.abs(a - b), 0) / k;
-  return Math.max(a, b) + h * h * k * 0.25;
-};
 
 function bodyDistance(x, y, z) {
   // Cylinder with a round end, as seen from the front
@@ -248,92 +126,10 @@ function bodyDistance(x, y, z) {
   return softMax(softMax(capsule, arms, 7), -opening, 5);
 }
 
-function gradient(p) {
-  const e = 0.05;
-  const { x, y, z } = p;
-  return new THREE.Vector3(
-    bodyDistance(x + e, y, z) - bodyDistance(x - e, y, z),
-    bodyDistance(x, y + e, z) - bodyDistance(x, y - e, z),
-    bodyDistance(x, y, z + e) - bodyDistance(x, y, z - e)
-  ).divideScalar(2 * e);
-}
-
-/** Meshes the body with surface nets, then snaps each vertex onto the true surface. */
-function buildBody(step = 2) {
-  const min = [-82, -48, -82];
-  const size = [164, 142, 164].map((s) => Math.ceil(s / step) + 1);
-  const [nx, ny, nz] = size;
-  const at = (i, j, k) => i + nx * (j + ny * k);
-  const field = new Float32Array(nx * ny * nz);
-  for (let k = 0; k < nz; k++)
-    for (let j = 0; j < ny; j++)
-      for (let i = 0; i < nx; i++)
-        field[at(i, j, k)] = bodyDistance(
-          min[0] + i * step, min[1] + j * step, min[2] + k * step
-        );
-
-  const cellVertex = new Int32Array(field.length).fill(-1);
-  const positions = [];
-  const normals = [];
-  const heights = [];
-  const corner = (c) => [c & 1, (c >> 1) & 1, (c >> 2) & 1];
-  for (let k = 0; k < nz - 1; k++)
-    for (let j = 0; j < ny - 1; j++)
-      for (let i = 0; i < nx - 1; i++) {
-        const p = new THREE.Vector3();
-        let crossings = 0;
-        for (let a = 0; a < 8; a++)
-          for (const bit of [1, 2, 4]) {
-            if (a & bit) continue;
-            const [ca, cb] = [corner(a), corner(a | bit)];
-            const fa = field[at(i + ca[0], j + ca[1], k + ca[2])];
-            const fb = field[at(i + cb[0], j + cb[1], k + cb[2])];
-            if (fa < 0 === fb < 0) continue;
-            const t = fa / (fa - fb);
-            p.x += ca[0] + (cb[0] - ca[0]) * t;
-            p.y += ca[1] + (cb[1] - ca[1]) * t;
-            p.z += ca[2] + (cb[2] - ca[2]) * t;
-            crossings++;
-          }
-        if (!crossings) continue;
-        p.divideScalar(crossings).add(new THREE.Vector3(i, j, k)).multiplyScalar(step);
-        p.add(new THREE.Vector3(...min));
-        for (let n = 0; n < 6; n++) {
-          const g = gradient(p);
-          p.addScaledVector(g, -bodyDistance(p.x, p.y, p.z) / Math.max(g.lengthSq(), 0.25));
-        }
-        cellVertex[at(i, j, k)] = positions.length / 3;
-        heights.push(p.y);
-        // The wall is vertical here, so trimming at the seam leaves a clean edge
-        positions.push(p.x, Math.min(p.y, SEAM_Y - 0.7), p.z);
-        normals.push(...gradient(p).normalize().toArray());
-      }
-
-  const index = [];
-  const offsets = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  for (let k = 1; k < nz - 1; k++)
-    for (let j = 1; j < ny - 1; j++)
-      for (let i = 1; i < nx - 1; i++)
-        offsets.forEach(([dx, dy, dz], axis) => {
-          const fa = field[at(i, j, k)];
-          const fb = field[at(i + dx, j + dy, k + dz)];
-          if (fa < 0 === fb < 0) return;
-          const [u, v] = [offsets[(axis + 1) % 3], offsets[(axis + 2) % 3]];
-          const quad = [[1, 1], [0, 1], [0, 0], [1, 0]].map(([m, n]) =>
-            cellVertex[at(i - m * u[0] - n * v[0], j - m * u[1] - n * v[1], k - m * u[2] - n * v[2])]
-          );
-          if (quad.every((q) => heights[q] >= SEAM_Y - 0.7)) return; // above the seam
-          const [a, b, c, d] = fa < 0 ? quad : [...quad].reverse();
-          index.push(a, b, c, a, c, d);
-        });
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
-  geo.setIndex(index);
-  return geo;
-}
-add("white", buildBody());
+// The wall is vertical at the seam, so trimming there leaves a clean edge
+add("white", solid(bodyDistance, {
+  min: [-82, -48, -82], size: [164, 142, 164], step: 2, trimY: SEAM_Y - 0.7,
+}));
 
 // ----------------------------------------------------------------- lens ball
 
@@ -510,37 +306,4 @@ arm.quadraticCurveTo(-98, 67, -98, 77).lineTo(-98, 100);
 arm.quadraticCurveTo(-97, 117, -82, 117).lineTo(-60, 117);
 add("white", extrude(arm, 64, 2.4, 14, 3).translate(0, 0, -32).rotateY(-Math.PI / 2));
 
-// -------------------------------------------------------------------- export
-
-const root = new THREE.Group();
-root.name = "PTZ_Camera";
-let triangles = 0;
-const EXTENT = 300;
-for (const [key, geometries] of parts) {
-  const merged = mergeGeometries(geometries);
-  // 16-bit positions and normals: a third smaller, accurate to 0.01 mm
-  const packed = (attribute, scale) =>
-    new THREE.BufferAttribute(
-      Int16Array.from(attribute.array, (n) => Math.round((n / scale) * 32767)), 3, true
-    );
-  merged.setAttribute("position", packed(merged.attributes.position, EXTENT));
-  merged.setAttribute("normal", packed(merged.attributes.normal, 1));
-  triangles += merged.index.count / 3;
-  const mesh = new THREE.Mesh(merged, M[key]);
-  mesh.name = M[key].name;
-  mesh.scale.setScalar(EXTENT / 1000); // millimetres to metres
-  root.add(mesh);
-}
-
-// GLTFExporter expects the browser's FileReader
-globalThis.FileReader = class {
-  readAsArrayBuffer(blob) {
-    blob.arrayBuffer().then((buffer) => {
-      this.result = buffer;
-      this.onloadend();
-    });
-  }
-};
-const glb = await new GLTFExporter().parseAsync(root, { binary: true });
-await fs.writeFile(OUT, Buffer.from(glb));
-console.log(`${OUT}: ${(glb.byteLength / 1e6).toFixed(2)} MB, ${Math.round(triangles)} triangles`);
+await writeGlb(camera, OUT);
