@@ -1,0 +1,7 @@
+# Core dependencies (already installed in your Python 3.14 environment)
+PyQt6>=6.6.0
+insightface>=2.0
+onnxruntime-gpu>=1.20.0
+opencv-python>=4.10.0
+numpy>=2.0.0
+cryptography>=44.0.0
