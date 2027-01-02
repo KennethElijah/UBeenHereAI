@@ -1,0 +1,9 @@
+# Never commit biometric vaults, local encryption keys, camera credentials, or audit logs
+vault/
+*.vault
+*.key
+cameras.json
+audit.jsonl
+__pycache__/
+*.pyc
+console_layout.ini
